@@ -2,91 +2,104 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>معرض الصعيدي للأدوات الصحية</title>
-    
-    <link rel="icon" href="logo.jpg" type="image/jpeg">
-    <link rel="apple-touch-icon" href="logo.jpg">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#1e1610">
+    <title>الصعيدي للأدوات الصحية - نتيجة ٢٠٢٧</title>
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#ffb74d">
+    <link rel="icon" href="logo.jpg" type="image/jpeg">
+<link rel="stylesheet" href="style.css?v=2027.4"></head>
+<body class="theme-default">
 
-    <meta property="og:title" content="معرض الصعيدي للأدوات الصحية">
-    <meta property="og:description" content="الساعة والتواريخ، حاسبة الأسعار، وطلب أقرب سباك - مسجد الرحمن، بشتيل، إمبابة">
-    <meta property="og:image" content="logo.jpg">
-    <meta property="og:type" content="website">
-
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
-
-    <div class="app-container">
-        
-        <div class="screen active">
-            <header class="app-header">
-                <h1>معرض الصعيدي</h1>
-                <p>مسجد الرحمن - بشتيل - إمبابة</p>
-            </header>
-
-            <main class="clock-section">
-                <!-- الإطار البرونزي النحاسي للساعة -->
-                <div class="watch-case-bezel">
-                    <div class="clock-face" id="clockFace">
-                        <div class="sapphire-glass-dome"></div>
-                        <div class="glass-shine-streak"></div>
-                        
-                        <div class="ticks-container" id="ticksContainer"></div>
-
-                        <span class="num n12">١٢</span>
-                        <span class="num n1">١</span>
-                        <span class="num n2">٢</span>
-                        <span class="num n3">٣</span>
-                        <span class="num n4">٤</span>
-                        <span class="num n5">٥</span>
-                        <span class="num n6">٦</span>
-                        <span class="num n7">٧</span>
-                        <span class="num n8">٨</span>
-                        <span class="num n9">٩</span>
-                        <span class="num n10">١٠</span>
-                        <span class="num n11">١١</span>
-
-                        <div class="clock-logo">الصعيدي</div>
-
-                        <div class="hand hour" id="hourHand"></div>
-                        <div class="hand minute" id="minuteHand"></div>
-                        <div class="hand second" id="secondHand"></div>
-                        <div class="center-dot"></div>
-                    </div>
+    <main class="calendar-sheet">
+        <!-- الشريط العلوي: اسم المعرض والمناسبة -->
+        <header class="sheet-header">
+            <div class="brand-bar">
+                <img src="logo.jpg" alt="الصعيدي للأدوات الصحية" class="brand-logo" onerror="this.style.display='none'">
+                <div class="brand-text">
+                    <span class="brand-title">الصعيدي للأدوات الصحية</span>
                 </div>
+            </div>
+            <div id="occasionBanner" class="occasion-banner hidden"></div>
+        </header>
 
-                <!-- شريط التواريخ الثلاثة المدمج -->
-                <div class="triple-date-bar glass-panel">
-                    <div id="hijriDateDisplay" class="date-row">هجري: جاري التحميل...</div>
-                    <div id="miladiDateDisplay" class="date-row miladi-sub">ميلادي: جاري التحميل...</div>
-                    <div id="copticDateDisplay" class="date-row coptic-sub">قبطي: جاري التحميل...</div>
+        <!-- اسم اليوم والساعة الرقمية في أعلى المنتصف -->
+        <section class="day-hero">
+            <div id="dayName" class="day-name">جاري التحميل...</div>
+            <div id="digitalClock" class="digital-clock">--:--:--</div>
+        </section>
+
+        <!-- أرقام اليوم الميلادي والهجري في المنتصف -->
+        <section class="dual-dates">
+            <div class="date-box gregorian-box">
+                <span class="cal-label">الميلادي</span>
+                <span id="gregDay" class="big-num">--</span>
+                <span id="gregMonthYear" class="month-year">---</span>
+            </div>
+
+            <div class="date-divider"></div>
+
+            <div class="date-box hijri-box">
+                <span class="cal-label">الهجري</span>
+                <span id="hijriDay" class="big-num">--</span>
+                <span id="hijriMonthYear" class="month-year">---</span>
+            </div>
+        </section>
+
+        <!-- التاريخ القبطي أسفلهم مباشرة -->
+        <section class="coptic-bar">
+            <span class="coptic-title">التقويم القبطي:</span>
+            <span id="copticDate" class="coptic-value">جاري الحساب...</span>
+        </section>
+
+        <!-- جدول مواقيت الصلاة + تنبيه المناسبة القادمة -->
+        <section class="prayer-section">
+            <div class="prayer-header">
+                <span>🕌 مواقيت الصلاة (القاهرة)</span>
+                <span id="upcomingOccasionBadge" class="upcoming-occasion-badge hidden">--</span>
+            </div>
+            <div class="prayer-grid">
+                <div class="prayer-cell" data-prayer="Fajr">
+                    <span class="p-name">الفجر</span>
+                    <span id="timeFajr" class="p-time">--:--</span>
                 </div>
-            </main>
-
-            <!-- تخطيط الأزرار الجديد: الزرارين الصغار فوق والفيسبوك تحت -->
-            <div class="action-buttons-layout">
-                <!-- الزرارين الصغيرين في صف واحد فوق -->
-                <div class="button-row">
-                    <a href="https://10neen.github.io/saadi-prices/" target="_blank" class="nav-btn-link glass-btn">
-                        <span class="icon">🧮</span> اعرف اسعار النهارده
-                    </a>
-                    <a href="https://10neen.github.io/grob_els3ydy/" target="_blank" class="plumber-btn-grid glass-btn-accent">
-                        <span class="icon">🛠️</span> اتصل بأقرب سباك
-                    </a>
+                <div class="prayer-cell" data-prayer="Sunrise">
+                    <span class="p-name">الشروق</span>
+                    <span id="timeSunrise" class="p-time">--:--</span>
                 </div>
+                <div class="prayer-cell" data-prayer="Dhuhr">
+                    <span class="p-name">الظهر</span>
+                    <span id="timeDhuhr" class="p-time">--:--</span>
+                </div>
+                <div class="prayer-cell" data-prayer="Asr">
+                    <span class="p-name">العصر</span>
+                    <span id="timeAsr" class="p-time">--:--</span>
+                </div>
+                <div class="prayer-cell" data-prayer="Maghrib">
+                    <span class="p-name">المغرب</span>
+                    <span id="timeMaghrib" class="p-time">--:--</span>
+                </div>
+                <div class="prayer-cell" data-prayer="Isha">
+                    <span class="p-name">العشاء</span>
+                    <span id="timeIsha" class="p-time">--:--</span>
+                </div>
+            </div>
+        </section>
 
-                <!-- زر الفيسبوك الكبير تحت خالص -->
-                <a href="https://web.facebook.com/als3ydy" target="_blank" class="nav-btn glass-btn full-width-btn fb-btn">
-                    <span class="icon">📘</span> زور صفحتنا على فيسبوك
+        <!-- أزرار التسعير والسباك في الأسفل -->
+        <footer class="sheet-footer">
+            <div class="button-row">
+                <a href="https://10neen.github.io/saadi-prices/" target="_blank" class="nav-btn primary-btn">
+                    <span>🧮</span>
+                    <span>اعرف اسعار النهارده</span>
+                </a>
+                <a href="https://10neen.github.io/grob_els3ydy/" target="_blank" class="nav-btn plumber-btn">
+                    <span>🛠️</span>
+                    <span>اتصل بأقرب سباك</span>
                 </a>
             </div>
-        </div>
+        </footer>
+    </main>
 
-    </div>
-
-    <script src="script.js"></script>
+    <script src="script.js?v=2027.3"></script>
 </body>
 </html>
