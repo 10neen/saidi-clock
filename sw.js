@@ -1,34 +1,30 @@
+const CACHE_NAME = 'saidi-calendar-2027-v1';
+const ASSETS = [
+    './',
+    './index.html',
+    './style.css?v=2027.1',
+    './script.js?v=2027.1',
+    './manifest.json',
+    './logo.jpg'
+];
+
 self.addEventListener('install', (e) => {
     self.skipWaiting();
     e.waitUntil(
-        caches.open('saadi-store-v3').then((cache) => { // غيرنا هنا إلى v3
-            return cache.addAll([
-                './index.html',
-                './style.css',
-                './script.js',
-                './manifest.json',
-                './logo.jpg'
-            ]);
-        })
+        caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
     );
 });
 
 self.addEventListener('activate', (e) => {
     e.waitUntil(
-        caches.keys().then((keyList) => {
-            return Promise.all(keyList.map((key) => {
-                if (key !== 'saadi-store-v4') { // وهنا كمان إلى v3 عشان يحذف القديم
-                    return caches.delete(key);
-                }
-            }));
-        })
+        caches.keys().then((keys) =>
+            Promise.all(keys.map((k) => (k !== CACHE_NAME ? caches.delete(k) : null)))
+        )
     );
 });
 
 self.addEventListener('fetch', (e) => {
     e.respondWith(
-        caches.match(e.request).then((response) => {
-            return response || fetch(e.request);
-        })
+        caches.match(e.request).then((cached) => cached || fetch(e.request))
     );
 });
