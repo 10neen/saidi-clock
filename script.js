@@ -2,12 +2,24 @@ const ARABIC_DAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأ
 const GREG_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 const COPTIC_MONTHS = ["توت", "بابه", "هاتور", "كيهك", "طوبة", "أمشير", "برمهات", "برمودة", "بشنس", "بؤونة", "أبيب", "مسرى", "نسيء"];
 
+// إحداثيات القاهرة وفرق التوقيت الأساسي (UTC+2)
+const CAIRO_LAT = 30.0444;
+const CAIRO_LON = 31.2357;
+const CAIRO_UTC_OFFSET = 2;
+
 function toArabicDigits(num) {
     return String(num).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
 }
 
-// تحديث الساعة الرقمية الحية كل ثانية
+function degToRad(deg) {
+    return (deg * Math.PI) / 180;
+}
 
+function radToDeg(rad) {
+    return (rad * 180) / Math.PI;
+}
+
+// تحديث الساعة الرقمية الحية كل ثانية بالعربي (صباحاً / مساءً)
 function updateLiveClock() {
     const clockEl = document.getElementById("digitalClock");
     if (!clockEl) return;
@@ -21,11 +33,11 @@ function updateLiveClock() {
     clockEl.textContent = `${toArabicDigits(`${hStr}:${minutes}:${seconds}`)} ${periodAr}`;
 }
 
-
 function formatTime12(timeStr) {
     if (!timeStr) return "--:--";
     const clean = timeStr.split(" ")[0];
     let [h, m] = clean.split(":").map(Number);
+    if (Number.isNaN(h) || Number.isNaN(m)) return "--:--";
     const suffix = h >= 12 ? "م" : "ص";
     h = h % 12 || 12;
     return `${toArabicDigits(h)}:${toArabicDigits(String(m).padStart(2, "0"))} ${suffix}`;
@@ -54,22 +66,116 @@ function getCopticDate(date) {
     return `${toArabicDigits(day)} ${COPTIC_MONTHS[monthIndex]} ${toArabicDigits(copticYear)} ش`;
 }
 
-// حساب أقرب مناسبة قادمة في حدود 30 يوماً
-function updateUpcomingOccasion(now) {
+// حساب فلكي حقيقي لمواقيت الصلاة للقاهرة (يُستخدم عند تعذر الاتصال بالخادم أو فشل جلب اليوم)
+function calculateAstronomicalCairoTimings(date) {
+    const startOfYear = new Date(date.getFullYear(), 0, 1);
+    const dayOfYear = Math.floor((date - startOfYear) / (1000 * 60 * 60 * 24)) + 1;
+
+    const gamma = ((2 * Math.PI) / 365) * (dayOfYear - 1);
+    const eqTime = 229.18 * (
+        0.000075 +
+        0.001868 * Math.cos(gamma) -
+        0.032077 * Math.sin(gamma) -
+        0.014615 * Math.cos(2 * gamma) -
+        0.040849 * Math.sin(2 * gamma)
+    );
+
+    const declRad =
+        0.006918 -
+        0.399912 * Math.cos(gamma) +
+        0.070257 * Math.sin(gamma) -
+        0.006758 * Math.cos(2 * gamma) +
+        0.000907 * Math.sin(2 * gamma) -
+        0.002697 * Math.cos(3 * gamma) +
+        0.00148 * Math.sin(3 * gamma);
+
+    const latRad = degToRad(CAIRO_LAT);
+    const solarNoonMin = 720 - 4 * CAIRO_LON - eqTime + CAIRO_UTC_OFFSET * 60;
+
+    const hourAngleForAngle = (angleDeg) => {
+        const zenithRad = degToRad(90 - angleDeg);
+        const cosH =
+            (Math.cos(zenithRad) - Math.sin(latRad) * Math.sin(declRad)) /
+            (Math.cos(latRad) * Math.cos(declRad));
+        const clamped = Math.max(-1, Math.min(1, cosH));
+        return radToDeg(Math.acos(clamped)) * 4;
+    };
+
+    const asrAngleRad = Math.atan(1 / (1 + Math.tan(Math.abs(latRad - declRad))));
+    const cosAsrH =
+        (Math.sin(asrAngleRad) - Math.sin(latRad) * Math.sin(declRad)) /
+        (Math.cos(latRad) * Math.cos(declRad));
+    const asrMinutesFromNoon = radToDeg(Math.acos(Math.max(-1, Math.min(1, cosAsrH)))) * 4;
+
+    const fajrHA = hourAngleForAngle(-19.5);
+    const sunriseHA = hourAngleForAngle(-0.833);
+    const maghribHA = hourAngleForAngle(-0.833);
+    const ishaHA = hourAngleForAngle(-17.5);
+
+    const toHHMM = (minutesFromMidnight) => {
+        const total = ((Math.round(minutesFromMidnight) % 1440) + 1440) % 1440;
+        const h = String(Math.floor(total / 60)).padStart(2, "0");
+        const m = String(total % 60).padStart(2, "0");
+        return `${h}:${m}`;
+    };
+
+    return {
+        Fajr: toHHMM(solarNoonMin - fajrHA),
+        Sunrise: toHHMM(solarNoonMin - sunriseHA),
+        Dhuhr: toHHMM(solarNoonMin + 2),
+        Asr: toHHMM(solarNoonMin + asrMinutesFromNoon),
+        Maghrib: toHHMM(solarNoonMin + maghribHA),
+        Isha: toHHMM(solarNoonMin + ishaHA)
+    };
+}
+
+// تحويل تاريخ هجري (يوم، شهر، سنة) إلى تاريخ ميلادي مقابل عبر التقويم الهجري للجهاز خلال نافذة بحث مرنة
+function findGregorianForHijri(hYear, hMonth, hDay, referenceDate) {
+    const startSearch = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+    for (let offset = 0; offset <= 400; offset++) {
+        const candidate = new Date(startSearch);
+        candidate.setDate(startSearch.getDate() + offset);
+        const parts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
+            day: "numeric",
+            month: "numeric",
+            year: "numeric"
+        }).formatToParts(candidate);
+
+        const cDay = Number(parts.find(p => p.type === "day")?.value);
+        const cMonth = Number(parts.find(p => p.type === "month")?.value);
+        const rawYear = parts.find(p => p.type === "year")?.value || "";
+        const cYear = Number(rawYear.replace(/[^\d]/g, ""));
+
+        if (cDay === hDay && cMonth === hMonth && cYear === hYear) {
+            return candidate;
+        }
+    }
+    return null;
+}
+
+// حساب أقرب مناسبة قادمة في حدود 30 يوماً بناءً على السنة الهجرية الفعليّة للمصدر/البيانات المعروضة
+function updateUpcomingOccasion(now, activeHijriYear = null) {
     const badge = document.getElementById("upcomingOccasionBadge");
     if (!badge) return;
 
     const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const candidates = [];
 
-    // مناسبات ميلادية ثابتة خلال العام الحالي والقادم
     [now.getFullYear(), now.getFullYear() + 1].forEach(yr => {
-        candidates.push({ name: "رأس السنة ٢٠٢٧", date: new Date(yr, 0, 1) });
+        candidates.push({ name: "رأس السنة الميلادية", date: new Date(yr, 0, 1) });
         candidates.push({ name: "عيد الميلاد المجيد", date: new Date(yr, 0, 7) });
         candidates.push({ name: "ذكرى ٦ أكتوبر", date: new Date(yr, 9, 6) });
     });
 
-    // تحويل تواريخ هجرية مهمة إلى ميلادي عبر Intl (أم القرى) للبحث عن أقرب مناسبة
+    let currentHYear = activeHijriYear;
+    if (!currentHYear) {
+        const hParts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
+            year: "numeric"
+        }).formatToParts(startToday);
+        const rawY = hParts.find(p => p.type === "year")?.value || "";
+        currentHYear = Number(rawY.replace(/[^\d]/g, "")) || null;
+    }
+
     const hijriTargets = [
         { month: 9, day: 1, name: "رمضان المبارك" },
         { month: 10, day: 1, name: "عيد الفطر المبارك" },
@@ -79,20 +185,15 @@ function updateUpcomingOccasion(now) {
         { month: 3, day: 12, name: "المولد النبوي الشريف" }
     ];
 
-    for (let offset = 1; offset <= 30; offset++) {
-        const checkDate = new Date(startToday);
-        checkDate.setDate(startToday.getDate() + offset);
-        const parts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
-            day: "numeric",
-            month: "numeric"
-        }).formatToParts(checkDate);
-        const hDay = Number(parts.find(p => p.type === "day")?.value);
-        const hMonth = Number(parts.find(p => p.type === "month")?.value);
-
-        const match = hijriTargets.find(t => t.month === hMonth && t.day === hDay);
-        if (match) {
-            candidates.push({ name: match.name, date: checkDate });
-        }
+    if (currentHYear) {
+        [currentHYear, currentHYear + 1].forEach(hYr => {
+            hijriTargets.forEach(t => {
+                const targetGreg = findGregorianForHijri(hYr, t.month, t.day, startToday);
+                if (targetGreg) {
+                    candidates.push({ name: t.name, date: targetGreg });
+                }
+            });
+        });
     }
 
     let nearest = null;
@@ -106,7 +207,11 @@ function updateUpcomingOccasion(now) {
     }
 
     if (nearest) {
-        const dayWord = nearest.days === 1 ? "يوم واحد" : nearest.days <= 10 ? `${toArabicDigits(nearest.days)} أيام` : `${toArabicDigits(nearest.days)} يوماً`;
+        const dayWord = nearest.days === 1
+            ? "يوم واحد"
+            : nearest.days <= 10
+                ? `${toArabicDigits(nearest.days)} أيام`
+                : `${toArabicDigits(nearest.days)} يوماً`;
         badge.textContent = `⏳ باقي ${dayWord} على ${nearest.name}`;
         badge.classList.remove("hidden");
     } else {
@@ -115,6 +220,7 @@ function updateUpcomingOccasion(now) {
     }
 }
 
+// تطبيق التلوين واللافتة بناءً على التاريخ الهجري والميلادي الفعلي المعروض
 function applyOccasionTheme(hijriDay, hijriMonthNum, gregDay, gregMonthNum) {
     const body = document.body;
     const banner = document.getElementById("occasionBanner");
@@ -143,7 +249,7 @@ function applyOccasionTheme(hijriDay, hijriMonthNum, gregDay, gregMonthNum) {
         occasionTitle = "🕌 ذكرى المولد النبوي الشريف";
     } else if (gregMonthNum === 1 && gregDay === 1) {
         body.className = "theme-eid";
-        occasionTitle = "🎆 عام ميلادي جديد سعيد ٢٠٢٧";
+        occasionTitle = "🎆 عام ميلادي جديد سعيد";
     } else if (gregMonthNum === 1 && gregDay === 7) {
         body.className = "theme-eid";
         occasionTitle = "✨ عيد الميلاد المجيد — كل عام وإخوتنا بخير";
@@ -182,6 +288,57 @@ function highlightNextPrayer(timings) {
     if (activeCell) activeCell.classList.add("active");
 }
 
+// عرض مبدئي واحتياطي فوراً حتى لا تتوقف الشاشة عند تعذر الاتصال أو تغيير ساعة الجهاز
+function renderLocalFallback(now) {
+    const dayName = ARABIC_DAYS[now.getDay()];
+    const gDay = now.getDate();
+    const gMonth = now.getMonth() + 1;
+    const gYear = now.getFullYear();
+
+    document.getElementById("dayName").textContent = dayName;
+    document.getElementById("gregDay").textContent = toArabicDigits(gDay);
+    document.getElementById("gregMonthYear").textContent = `${GREG_MONTHS[now.getMonth()]} ${toArabicDigits(gYear)}`;
+    document.getElementById("copticDate").textContent = getCopticDate(now);
+
+    let detectedHYear = null;
+
+    try {
+        const arParts = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura", {
+            day: "numeric", month: "long", year: "numeric"
+        }).formatToParts(now);
+
+        const enParts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
+            day: "numeric", month: "numeric", year: "numeric"
+        }).formatToParts(now);
+
+        const dAr = arParts.find(p => p.type === "day")?.value || "--";
+        const mAr = arParts.find(p => p.type === "month")?.value || "";
+        const yAr = arParts.find(p => p.type === "year")?.value || "";
+
+        const hDayNum = Number(enParts.find(p => p.type === "day")?.value || 1);
+        const hMonthNum = Number(enParts.find(p => p.type === "month")?.value || 1);
+        const rawEnYear = enParts.find(p => p.type === "year")?.value || "";
+        detectedHYear = Number(rawEnYear.replace(/[^\d]/g, "")) || null;
+
+        document.getElementById("hijriDay").textContent = dAr;
+        document.getElementById("hijriMonthYear").textContent = `${mAr} ${yAr} هـ`;
+
+        applyOccasionTheme(hDayNum, hMonthNum, gDay, gMonth);
+    } catch (e) {}
+
+    updateUpcomingOccasion(now, detectedHYear);
+
+    const astroTimings = calculateAstronomicalCairoTimings(now);
+    document.getElementById("timeFajr").textContent = formatTime12(astroTimings.Fajr);
+    document.getElementById("timeSunrise").textContent = formatTime12(astroTimings.Sunrise);
+    document.getElementById("timeDhuhr").textContent = formatTime12(astroTimings.Dhuhr);
+    document.getElementById("timeAsr").textContent = formatTime12(astroTimings.Asr);
+    document.getElementById("timeMaghrib").textContent = formatTime12(astroTimings.Maghrib);
+    document.getElementById("timeIsha").textContent = formatTime12(astroTimings.Isha);
+    highlightNextPrayer(astroTimings);
+}
+
+// رسم البيانات الرسمية المعتمدة وتحديث المناسبات والسمات بناءً على نتيجتها
 function renderCalendarData(now, hijriData, timings) {
     const dayName = ARABIC_DAYS[now.getDay()];
     const gDay = now.getDate();
@@ -191,42 +348,47 @@ function renderCalendarData(now, hijriData, timings) {
     document.getElementById("dayName").textContent = dayName;
     document.getElementById("gregDay").textContent = toArabicDigits(gDay);
     document.getElementById("gregMonthYear").textContent = `${GREG_MONTHS[now.getMonth()]} ${toArabicDigits(gYear)}`;
-
     document.getElementById("copticDate").textContent = getCopticDate(now);
-    updateUpcomingOccasion(now);
+
+    let activeHYear = null;
 
     if (hijriData) {
         const hDay = Number(hijriData.day);
         const hMonthName = hijriData.month.ar;
         const hMonthNum = Number(hijriData.month.number);
-        const hYear = hijriData.year;
+        const hYearNum = Number(String(hijriData.year).replace(/[^\d]/g, "")) || null;
+        activeHYear = hYearNum;
 
         document.getElementById("hijriDay").textContent = toArabicDigits(hDay);
-        document.getElementById("hijriMonthYear").textContent = `${hMonthName} ${toArabicDigits(hYear)} هـ`;
+        document.getElementById("hijriMonthYear").textContent = `${hMonthName} ${toArabicDigits(hYearNum || hijriData.year)} هـ`;
 
         applyOccasionTheme(hDay, hMonthNum, gDay, gMonth);
     }
 
-    if (timings) {
-        document.getElementById("timeFajr").textContent = formatTime12(timings.Fajr);
-        document.getElementById("timeSunrise").textContent = formatTime12(timings.Sunrise);
-        document.getElementById("timeDhuhr").textContent = formatTime12(timings.Dhuhr);
-        document.getElementById("timeAsr").textContent = formatTime12(timings.Asr);
-        document.getElementById("timeMaghrib").textContent = formatTime12(timings.Maghrib);
-        document.getElementById("timeIsha").textContent = formatTime12(timings.Isha);
-        highlightNextPrayer(timings);
-    }
+    updateUpcomingOccasion(now, activeHYear);
+
+    const effectiveTimings = timings || calculateAstronomicalCairoTimings(now);
+    document.getElementById("timeFajr").textContent = formatTime12(effectiveTimings.Fajr);
+    document.getElementById("timeSunrise").textContent = formatTime12(effectiveTimings.Sunrise);
+    document.getElementById("timeDhuhr").textContent = formatTime12(effectiveTimings.Dhuhr);
+    document.getElementById("timeAsr").textContent = formatTime12(effectiveTimings.Asr);
+    document.getElementById("timeMaghrib").textContent = formatTime12(effectiveTimings.Maghrib);
+    document.getElementById("timeIsha").textContent = formatTime12(effectiveTimings.Isha);
+    highlightNextPrayer(effectiveTimings);
 }
 
 async function initCalendar() {
     const now = new Date();
-    updateUpcomingOccasion(now);
+
+    // 1. رسم فوري واحتياطي لضمان عمل الواجهة حتى في حال انقطاع الاتصال أو تغيير ساعة الاختبار
+    renderLocalFallback(now);
 
     const dd = String(now.getDate()).padStart(2, "0");
     const mm = String(now.getMonth() + 1).padStart(2, "0");
     const yyyy = now.getFullYear();
     const todayKey = `${dd}-${mm}-${yyyy}`;
 
+    // 2. قراءة البيانات المخبأة لنفس اليوم إن وُجدت
     const cached = localStorage.getItem("saidi_cal_cache");
     if (cached) {
         try {
@@ -237,6 +399,7 @@ async function initCalendar() {
         } catch (e) {}
     }
 
+    // 3. المزامنة مع المصدر الرسمي وتحديث الواجهة والاحتفال والتنبيه بناءً على نتيجته
     try {
         const url = `https://api.aladhan.com/v1/timingsByCity/${todayKey}?city=Cairo&country=Egypt&method=5`;
         const res = await fetch(url);
@@ -252,14 +415,7 @@ async function initCalendar() {
             renderCalendarData(now, hijri, timings);
         }
     } catch (err) {
-        const fallbackHijri = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura", {
-            day: "numeric", month: "long", year: "numeric"
-        }).formatToParts(now);
-        const dPart = fallbackHijri.find(p => p.type === "day")?.value || "--";
-        const mPart = fallbackHijri.find(p => p.type === "month")?.value || "";
-        const yPart = fallbackHijri.find(p => p.type === "year")?.value || "";
-        document.getElementById("hijriDay").textContent = dPart;
-        document.getElementById("hijriMonthYear").textContent = `${mPart} ${yPart} هـ`;
+        // البديل الفلكي الحقيقي والبيانات المحلية معروضان بالفعل
     }
 }
 
